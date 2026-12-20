@@ -1,0 +1,26 @@
+﻿{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.3.0",
+	"FriendlyName": "DSH Unreal MCP",
+	"Description": "Self-owned UE 5.8 Editor MCP tools for blueprints, materials, levels and blockout building.",
+	"Category": "Editor",
+	"CanContainContent": false,
+	"EngineVersion": "5.8.0",
+	"EnabledByDefault": true,
+	"IsExperimentalVersion": true,
+	"CreatedBy": "shaoshao",
+	"Modules": [
+		{
+			"Name": "DshUnrealMcp",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ModelContextProtocol",
+			"Enabled": true
+		}
+	]
+}

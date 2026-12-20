@@ -1,0 +1,21 @@
+# Unreal Engine generated files / local build output
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.vs/
+*.sln
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+*.pdb
+*.target
+*.modules
+*.uasset
+*.umap
+
+# OS / IDE
+.DS_Store
+Thumbs.db
