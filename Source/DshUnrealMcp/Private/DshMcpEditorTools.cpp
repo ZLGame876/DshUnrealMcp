@@ -1,4 +1,4 @@
-﻿#include "DshMcpToolBase.h"
+#include "DshMcpToolBase.h"
 #include "DshMcpToolFactories.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -139,7 +139,16 @@ static TSharedPtr<FJsonObject> GraphToJson(UEdGraph* Graph, int32 MaxNodes, bool
 	return Obj;
 }
 
-static TSharedPtr<FJsonObject> BlueprintToJson(UBlueprint* BP, int32 MaxNodesPerGraph)
+static bool GraphNameOrPathMatches(UEdGraph* Graph, const FString& Filter)
+{
+	FString Wanted = Filter;
+	if (Wanted.StartsWith(TEXT(":"))) Wanted = Wanted.Mid(1);
+	return Graph->GetName().Equals(Wanted, ESearchCase::IgnoreCase)
+		|| Graph->GetPathName().Equals(Wanted, ESearchCase::IgnoreCase)
+		|| Graph->GetPathName().EndsWith(FString::Printf(TEXT(":%s"), *Wanted), ESearchCase::IgnoreCase);
+}
+
+static TSharedPtr<FJsonObject> BlueprintToJson(UBlueprint* BP, int32 MaxNodesPerGraph, const FString& GraphFilter = FString(), const FString& FunctionFilter = FString())
 {
 	TSharedPtr<FJsonObject> Obj = MakeShared<FJsonObject>();
 	Obj->SetBoolField(TEXT("ok"), true);
@@ -182,17 +191,65 @@ static TSharedPtr<FJsonObject> BlueprintToJson(UBlueprint* BP, int32 MaxNodesPer
 	}
 	Obj->SetArrayField(TEXT("components"), Components);
 
+	const FString GraphFilterTrimmed = GraphFilter.TrimStartAndEnd();
+	const FString FunctionFilterTrimmed = FunctionFilter.TrimStartAndEnd();
 	TArray<TSharedPtr<FJsonValue>> Graphs;
-	bool bTruncated = false;
-	auto AddGraph = [&](UEdGraph* Graph)
+	TArray<TSharedPtr<FJsonValue>> AvailableGraphs;
+	TArray<TSharedPtr<FJsonValue>> TruncatedGraphs;
+	TSet<UEdGraph*> SeenGraphs;
+	int32 TotalGraphCount = 0;
+	bool bAnyNodesTruncated = false;
+	auto AddGraph = [&](UEdGraph* Graph, const TCHAR* Kind, const UClass* InterfaceClass)
 	{
-		if (!Graph) return;
-		Graphs.Add(MakeShared<FJsonValueObject>(GraphToJson(Graph, MaxNodesPerGraph, bTruncated)));
+		if (!Graph || SeenGraphs.Contains(Graph)) return;
+		SeenGraphs.Add(Graph);
+		TotalGraphCount++;
+
+		// Always expose the complete graph index so callers can discover filters.
+		TSharedPtr<FJsonObject> Summary = MakeShared<FJsonObject>();
+		Summary->SetStringField(TEXT("name"), Graph->GetName());
+		Summary->SetStringField(TEXT("kind"), Kind);
+		if (InterfaceClass) Summary->SetStringField(TEXT("interface"), InterfaceClass->GetPathName());
+		AvailableGraphs.Add(MakeShared<FJsonValueObject>(Summary));
+
+		if (!GraphFilterTrimmed.IsEmpty() && !GraphNameOrPathMatches(Graph, GraphFilterTrimmed)) return;
+		if (!FunctionFilterTrimmed.IsEmpty())
+		{
+			// functionName addresses function and interface-override graphs only.
+			const FString KindString(Kind);
+			if (!KindString.Equals(TEXT("function"), ESearchCase::IgnoreCase) && !KindString.Equals(TEXT("interface"), ESearchCase::IgnoreCase)) return;
+			if (!GraphNameOrPathMatches(Graph, FunctionFilterTrimmed)) return;
+		}
+
+		bool bThisTruncated = false;
+		TSharedPtr<FJsonObject> G = GraphToJson(Graph, MaxNodesPerGraph, bThisTruncated);
+		G->SetStringField(TEXT("kind"), Kind);
+		if (InterfaceClass) G->SetStringField(TEXT("interface"), InterfaceClass->GetPathName());
+		Graphs.Add(MakeShared<FJsonValueObject>(G));
+		if (bThisTruncated)
+		{
+			bAnyNodesTruncated = true;
+			TruncatedGraphs.Add(MakeShared<FJsonValueString>(Graph->GetName()));
+		}
 	};
-	for (UEdGraph* Graph : BP->UbergraphPages) AddGraph(Graph);
-	for (UEdGraph* Graph : BP->FunctionGraphs) AddGraph(Graph);
+	for (UEdGraph* Graph : BP->UbergraphPages) AddGraph(Graph, TEXT("ubergraph"), nullptr);
+	for (UEdGraph* Graph : BP->FunctionGraphs) AddGraph(Graph, TEXT("function"), nullptr);
+	for (UEdGraph* Graph : BP->DelegateSignatureGraphs) AddGraph(Graph, TEXT("delegateSignature"), nullptr);
+	for (UEdGraph* Graph : BP->MacroGraphs) AddGraph(Graph, TEXT("macro"), nullptr);
+	for (const FBPInterfaceDescription& InterfaceDescription : BP->ImplementedInterfaces)
+	{
+		for (UEdGraph* Graph : InterfaceDescription.Graphs) AddGraph(Graph, TEXT("interface"), InterfaceDescription.Interface.Get());
+	}
 	Obj->SetArrayField(TEXT("graphs"), Graphs);
-	Obj->SetBoolField(TEXT("graphsTruncated"), bTruncated);
+	Obj->SetArrayField(TEXT("availableGraphs"), AvailableGraphs);
+	Obj->SetNumberField(TEXT("graphCount"), Graphs.Num());
+	Obj->SetNumberField(TEXT("totalGraphCount"), TotalGraphCount);
+	// The graph list itself is never capped; per-graph node caps are reported separately.
+	Obj->SetBoolField(TEXT("graphsTruncated"), false);
+	Obj->SetBoolField(TEXT("nodesTruncated"), bAnyNodesTruncated);
+	Obj->SetArrayField(TEXT("truncatedGraphs"), TruncatedGraphs);
+	if (!GraphFilterTrimmed.IsEmpty()) Obj->SetStringField(TEXT("graphFilter"), GraphFilterTrimmed);
+	if (!FunctionFilterTrimmed.IsEmpty()) Obj->SetStringField(TEXT("functionNameFilter"), FunctionFilterTrimmed);
 	return Obj;
 }
 
@@ -337,7 +394,7 @@ public:
 		TSharedPtr<FJsonObject> Obj = MakeShared<FJsonObject>();
 		Obj->SetBoolField(TEXT("ok"), true);
 		Obj->SetStringField(TEXT("server"), TEXT("DshUnrealMcp"));
-		Obj->SetStringField(TEXT("serverVersion"), TEXT("0.3.0"));
+		Obj->SetStringField(TEXT("serverVersion"), TEXT("0.3.1"));
 		Obj->SetStringField(TEXT("projectName"), FApp::GetProjectName());
 		Obj->SetStringField(TEXT("projectDir"), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 		Obj->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString());
@@ -434,12 +491,14 @@ class FDshReadBlueprintTool final : public FDshMcpToolBase
 public:
 	FDshReadBlueprintTool() : FDshMcpToolBase(
 		TEXT("ue_read_blueprint"),
-		TEXT("Read a Blueprint asset deeply: parent class, every variable with its full pin type (including object/class/soft references, containers key/value types), SCS components, and graphs with nodes, pins, default values and links. Returns stable node and pin IDs usable for follow-up edits."),
+		TEXT("Read a Blueprint asset deeply: parent class, every variable with its full pin type, SCS components, and ALL graphs (ubergraph pages, function graphs, delegate signature graphs, macro graphs, and interface-override graphs) with nodes, pins, default values and links. Optional graph/functionName filters fetch one graph without loading the rest. Top-level graphCount/totalGraphCount/availableGraphs and nodesTruncated/truncatedGraphs make completeness explicit. Returns stable node and pin IDs."),
 		LR"JSON({
   "type": "object",
   "properties": {
     "assetPath": { "type": "string", "description": "Blueprint asset path like /Game/Blueprints/BP_House.BP_House, package path /Game/Blueprints/BP_House, or asset name BP_House." },
-    "maxNodesPerGraph": { "type": "integer", "description": "Optional cap per graph (default 500, max 5000)." }
+    "maxNodesPerGraph": { "type": "integer", "description": "Optional cap per graph (default 500, max 5000). If any graph is capped, nodesTruncated is true and truncatedGraphs lists its name." },
+    "graph": { "type": "string", "description": "Optional exact graph name or path filter (case-insensitive). Example: EventGraph or GetOrAddNode. Use availableGraphs from an unfiltered read to see all names." },
+    "functionName": { "type": "string", "description": "Optional exact function/interface-override graph name or path filter (case-insensitive). Matches only graphs of kind function or interface (for example GetCellState)." }
   },
   "required": ["assetPath"],
   "additionalProperties": false
@@ -456,7 +515,7 @@ public:
 		UBlueprint* BP = Cast<UBlueprint>(Asset);
 		if (!BP) return MakeErrorJson(FString::Printf(TEXT("asset is not a Blueprint: %s (class %s)"), *Asset->GetPathName(), *Asset->GetClass()->GetPathName()));
 		const int32 MaxNodes = FMath::Clamp(GetIntParam(Params, TEXT("maxNodesPerGraph"), 500), 1, 5000);
-		return MakeJsonResult(BlueprintToJson(BP, MaxNodes));
+		return MakeJsonResult(BlueprintToJson(BP, MaxNodes, GetStringParam(Params, TEXT("graph")), GetStringParam(Params, TEXT("functionName"))));
 	}
 };
 

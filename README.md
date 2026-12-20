@@ -14,7 +14,7 @@ The plugin was built for UE 5.8 pure-Blueprint workflows — blueprint variables
 - `ue_save_asset` — save one loaded asset.
 
 ### Blueprint & material inspection
-- `ue_read_blueprint` — parent class, variables with full `FEdGraphPinType` JSON, SCS components, graphs with node and pin IDs, pin types, defaults and links.
+- `ue_read_blueprint` — parent class, variables with full `FEdGraphPinType` JSON, SCS components, and **all** graphs: ubergraph pages, function graphs, delegate signature graphs, macro graphs, and interface-override graphs from `ImplementedInterfaces`. Each graph has `kind` (plus `interface` for interface overrides); optional `graph` / `functionName` filters; top-level `availableGraphs`, `graphCount`, `totalGraphCount`, `nodesTruncated` and `truncatedGraphs` make completeness explicit (`graphsTruncated` only concerns the graph list itself, which is not capped).
 - `ue_read_material` — UMaterial graph (expressions, input/property connections, scalar/vector parameters) and MaterialInstance parameter overrides.
 
 ### Scene / Actor
@@ -119,6 +119,7 @@ Source/
 
 ## Version history
 
+- **v0.3.1** — `ue_read_blueprint` now enumerates interface-override graphs (fixes missing BPI implementation functions), delegate signature graphs and macro graphs; adds `graph` / `functionName` filters plus `kind`, `interface`, `availableGraphs`, `graphCount`, `totalGraphCount`, `nodesTruncated` and `truncatedGraphs`.
 - **v0.3.0** — create User Defined Structs, User Defined Enums and DataTables; 26 tools.
 - **v0.2.0** — material graph editing, MaterialInstance parameters, reflected property read/write, actor update/material assignment; 23 tools.
 - **v0.1.0** — blueprint variable/read/compile, material read, actor read/spawn/delete, level actors, asset list and test blockout; 13 tools.
