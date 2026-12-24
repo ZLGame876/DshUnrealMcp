@@ -4,7 +4,14 @@ Unreal Engine 5.8 Editor plugin that registers additional tools on the engine's 
 
 The plugin was built for UE 5.8 pure-Blueprint workflows — blueprint variables, material graphs/instances, actors, reflected properties, and user-defined data assets — while using the engine's official toolsets for blueprint graph editing.
 
-## Features (26 tools)
+## Features (31 tools)
+
+### PIE runtime control
+- `ue_start_pie` — request Play In Editor, or Simulate In Editor with `simulate: true`, for the current editor level. Starting is asynchronous; poll the resulting state.
+- `ue_stop_pie` — request ending the active PIE/SIE session and cancel a queued start request.
+- `ue_get_pie_state` — read `pieActive`, `requestQueued`, `simulate`, `paused`, `stopQueued`, `status`, `playWorld`, `worldTimeSeconds` and `pieWorldCount`.
+- `ue_set_pie_paused` — pause or resume all PIE/SIE worlds (`paused: true/false`).
+- `ue_pie_console_command` — run a console command in the active PIE play world (for example `stat fps`, `showflag` or `slomo`) and return captured output.
 
 ### Editor & assets
 - `ue_get_editor_state` — project, engine version, current level, PIE flag, selected actors.
@@ -92,7 +99,8 @@ The official Unreal toolset (`BlueprintTools`, `AssetTools`, etc.) is separate: 
 ## Notes and limitations
 
 - Blueprint graph editing (creating/connecting/deleting nodes, functions, events) is intentionally left to the official `BlueprintTools`.
-- Not implemented: adding SCS components to blueprints, standalone PIE/log/screenshot tools, runtime snapshots, and transactional undo/redo.
+- Not implemented: adding SCS components to blueprints, standalone log/screenshot tools, runtime snapshots, and transactional undo/redo.
+- PIE tools never save the level or assets. `ue_start_pie` refuses to start if a PIE/SIE session is already active or queued; use `ue_stop_pie` first. PIE runtime state and objects exist only for the current session.
 - `ue_create_user_defined_struct` removes the engine's auto-created default `MemberVar_0` field when explicit fields are supplied. An empty-field new struct keeps that default bool.
 - `ue_create_user_defined_enum` sets display names as requested; the engine internally names entries `NewEnumerator0`, `NewEnumerator1`, etc.
 - Temporary test actors/assets should be deleted after validation; do not leave test content in a production level.
@@ -111,6 +119,7 @@ Source/
       DshMcpToolBase.h/.cpp
       DshMcpToolFactories.h
       DshMcpEditorTools.cpp
+      DshMcpPieTools.cpp
       DshMcpSceneTools.cpp
       DshMcpObjectTools.cpp
       DshMcpMaterialEditTools.cpp
@@ -119,6 +128,7 @@ Source/
 
 ## Version history
 
+- **v0.4.0** — PIE runtime control: `ue_start_pie`, `ue_stop_pie`, `ue_get_pie_state`, `ue_set_pie_paused`, `ue_pie_console_command`; 31 tools.
 - **v0.3.1** — `ue_read_blueprint` now enumerates interface-override graphs (fixes missing BPI implementation functions), delegate signature graphs and macro graphs; adds `graph` / `functionName` filters plus `kind`, `interface`, `availableGraphs`, `graphCount`, `totalGraphCount`, `nodesTruncated` and `truncatedGraphs`.
 - **v0.3.0** — create User Defined Structs, User Defined Enums and DataTables; 26 tools.
 - **v0.2.0** — material graph editing, MaterialInstance parameters, reflected property read/write, actor update/material assignment; 23 tools.

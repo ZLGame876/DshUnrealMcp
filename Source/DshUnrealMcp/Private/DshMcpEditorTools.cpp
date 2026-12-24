@@ -394,7 +394,7 @@ public:
 		TSharedPtr<FJsonObject> Obj = MakeShared<FJsonObject>();
 		Obj->SetBoolField(TEXT("ok"), true);
 		Obj->SetStringField(TEXT("server"), TEXT("DshUnrealMcp"));
-		Obj->SetStringField(TEXT("serverVersion"), TEXT("0.3.1"));
+		Obj->SetStringField(TEXT("serverVersion"), TEXT("0.4.0"));
 		Obj->SetStringField(TEXT("projectName"), FApp::GetProjectName());
 		Obj->SetStringField(TEXT("projectDir"), FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 		Obj->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString());

@@ -28,6 +28,7 @@ public:
 
 		Tools.Reset();
 		AddDshEditorTools(Tools);
+		AddDshPieTools(Tools);
 		AddDshSceneTools(Tools);
 		AddDshObjectTools(Tools);
 		AddDshMaterialEditTools(Tools);

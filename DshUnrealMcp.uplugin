@@ -1,9 +1,9 @@
-﻿{
+{
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.3.1",
+	"VersionName": "0.4.0",
 	"FriendlyName": "DSH Unreal MCP",
-	"Description": "Self-owned UE 5.8 Editor MCP tools for blueprints, materials, levels and blockout building.",
+	"Description": "Self-owned UE 5.8 Editor MCP tools for blueprints, materials, levels, blockout building and PIE runtime control.",
 	"Category": "Editor",
 	"CanContainContent": false,
 	"EngineVersion": "5.8.0",
